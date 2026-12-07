@@ -1,0 +1,14 @@
+version: "3.10"
+
+services:
+  backend_project:
+    build: .
+    container_name: backend_project
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - ./core:/core
+    ports:
+      - "8000:8000"
+    environment:
+      - SECRET_KEY=test
+      - DEBUG=True
