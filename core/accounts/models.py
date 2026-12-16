@@ -56,7 +56,7 @@ class Profile(models.Model):
     updated_date = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return self.user.email
+        return self.first_name + self.last_name
 
 @receiver(post_save, sender=User)
 def save_profile(sender, instance, created, **kwargs):
