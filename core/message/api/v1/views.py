@@ -1,11 +1,15 @@
-from rest_framework.generics import ListAPIView
+from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
-from .serializers import ConversationsSerializer
+from .serializers import ConversationsSerializer, ConversationsDetailSerializer, MessageSerializer, ConversationCreateSerializer
 from message.models import Conversation, Message
 from accounts.models import Profile
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q, Count
+from rest_framework import mixins
+from django.shortcuts import get_object_or_404
+from rest_framework.response import Response
+from rest_framework import status
 
-class ConversationsApiView(ListAPIView):
+class ConversationsListApiView(generics.ListAPIView):
     serializer_class = ConversationsSerializer
     permission_classes = [IsAuthenticated]
 
@@ -22,3 +26,90 @@ class ConversationsApiView(ListAPIView):
                 )
             )
         )
+
+
+class ConversationCreateApiView(generics.CreateAPIView):
+    serializer_class = ConversationCreateSerializer
+    permission_classes = [IsAuthenticated]
+    queryset = Conversation.objects.all()
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        current_user = Profile.objects.get(user__id=request.user.id)
+        other_user = serializer.validated_data['participants']
+
+        if current_user == other_user:
+            return Response({'error': 'you cant start a conversation with yourself!'}, status=status.HTTP_400_BAD_REQUEST)
+
+        
+        conversation = (
+            Conversation.objects
+            .annotate(participant_count=Count('participants'))
+            .filter(
+                participants=current_user
+            )
+            .filter(
+                participants=other_user,
+                participant_count=2
+            )
+            .first()
+        )
+
+        if conversation is None:
+            conversation = Conversation.objects.create()
+            conversation.participants.add(current_user, other_user)
+            return Response({'conversation_id': conversation.id}, status=status.HTTP_201_CREATED)
+        else:
+            return Response({'conversation_id': conversation.id})
+    
+class ConversationsDetailApiView(generics.RetrieveAPIView):
+    serializer_class = ConversationsDetailSerializer
+    permission_classes = [IsAuthenticated]
+    queryset = Conversation.objects.all()
+
+
+class MessageApiView(generics.GenericAPIView, mixins.CreateModelMixin, mixins.DestroyModelMixin, mixins.UpdateModelMixin):
+    serializer_class = MessageSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Message.objects.filter(conversation__participants__user=self.request.user).distinct()
+
+    def perform_create(self, serializer):
+        user = Profile.objects.get(user=self.request.user)
+        conversation = get_object_or_404(Conversation, id=self.kwargs['conv_id'], participants__user=self.request.user)
+        serializer.save(conversation=conversation, sender=user)
+
+    def post(self, request, *args, **kwargs):
+        return self.create(request, *args, **kwargs)
+
+    def put(self, request, *args, **kwargs):
+        conversation = get_object_or_404(Conversation, id=self.kwargs['conv_id'], participants__user=self.request.user)
+        user = Profile.objects.get(user=self.request.user)
+        last_message_id = request.data.get('last_message_id')
+
+        if not last_message_id:
+            return Response({'error': 'last_message_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        last_message = get_object_or_404(Message, id=last_message_id, conversation=conversation)
+        messages = Message.objects.filter(
+            conversation=conversation,
+            is_read=False
+        ).filter(
+            Q(created_date__lt=last_message.created_date) |
+            Q(
+                created_date=last_message.created_date,
+                id__lte=last_message.id
+            )
+        ).exclude(
+            sender=user
+        )
+
+        updated_count = messages.update(is_read=True)
+        return Response({"message": "Messages marked as seen", "updated_count": updated_count}, status=status.HTTP_204_NO_CONTENT)
+
+
+    def delete(self, request, *args, **kwargs):
+        return self.destroy(request, *args, **kwargs)

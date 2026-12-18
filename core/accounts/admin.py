@@ -1,8 +1,9 @@
 from django.contrib import admin
 from .models import User, Profile
+from django.contrib.auth.admin import UserAdmin
 
 # Register your models here.
-class CustomUserAdmin(admin.ModelAdmin):
+class CustomUserAdmin(UserAdmin):
     model = User
     list_display = ('email', 'is_superuser', 'is_active')
     list_filter = ('email', 'is_superuser', 'is_active')
