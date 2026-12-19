@@ -46,10 +46,10 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.email
 
 class Profile(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
     first_name = models.CharField(max_length=255)
     last_name = models.CharField(max_length=255)
-    avatar = models.ImageField(default='media/default-avatar.png')
+    avatar = models.ImageField(default='default-avatar.jpeg')
     description = models.TextField()
 
     created_date = models.DateTimeField(auto_now_add=True)

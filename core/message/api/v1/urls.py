@@ -1,7 +1,7 @@
 from django.urls import path
 from . import views
 
-app_name = 'message-api-v1'
+app_name = 'api-v1'
 
 urlpatterns = [
     path('conversations/', views.ConversationsListApiView.as_view(), name='conversation-list'),
@@ -9,5 +9,5 @@ urlpatterns = [
     path('conversations/<int:pk>/', views.ConversationsDetailApiView.as_view(), name='conversation-detail'),
     path('conversations/<int:conv_id>/messages/', views.MessageApiView.as_view(), name='message'),
     path('conversations/<int:conv_id>/messages/<int:pk>/', views.MessageApiView.as_view(), name='message-delete'),
-    path('conversations/<int:conv_id>/messages/<int:pk>/read/', views.MessageApiView.as_view(), name='message-read')
+    path('conversations/<int:conv_id>/messages/read/', views.MessageApiView.as_view(), name='message-read')
 ]

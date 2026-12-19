@@ -2,22 +2,23 @@ from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 from .serializers import ConversationsSerializer, ConversationsDetailSerializer, MessageSerializer, ConversationCreateSerializer
 from message.models import Conversation, Message
-from accounts.models import Profile
-from django.db.models import Prefetch, Q, Count
+from django.db.models import Prefetch, Q, Count, Max
 from rest_framework import mixins
 from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 from rest_framework import status
+from .pagination import MessagePagination
 
 class ConversationsListApiView(generics.ListAPIView):
     serializer_class = ConversationsSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        user = Profile.objects.get(user__id=self.request.user.id)
         return (
             Conversation.objects
-            .filter(participants=user)
+            .filter(participants=self.request.user.profile)
+            .annotate(last_message_date=Max('messages__created_date'))
+            .order_by('-last_message_date')
             .prefetch_related(
                 Prefetch(
                     "messages",
@@ -37,7 +38,7 @@ class ConversationCreateApiView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        current_user = Profile.objects.get(user__id=request.user.id)
+        current_user = request.user.profile
         other_user = serializer.validated_data['participants']
 
         if current_user == other_user:
@@ -46,7 +47,7 @@ class ConversationCreateApiView(generics.CreateAPIView):
         
         conversation = (
             Conversation.objects
-            .annotate(participant_count=Count('participants'))
+            .annotate(participant_count=Count('participants', distinct=True))
             .filter(
                 participants=current_user
             )
@@ -69,25 +70,27 @@ class ConversationsDetailApiView(generics.RetrieveAPIView):
     permission_classes = [IsAuthenticated]
     queryset = Conversation.objects.all()
 
+    def get_queryset(self):
+        return Conversation.objects.filter(participants__user=self.request.user).distinct()
 
-class MessageApiView(generics.GenericAPIView, mixins.CreateModelMixin, mixins.DestroyModelMixin, mixins.UpdateModelMixin):
+
+class MessageApiView(generics.ListAPIView, mixins.CreateModelMixin, mixins.DestroyModelMixin, mixins.UpdateModelMixin):
     serializer_class = MessageSerializer
     permission_classes = [IsAuthenticated]
+    pagination_class = MessagePagination
 
     def get_queryset(self):
-        return Message.objects.filter(conversation__participants__user=self.request.user).distinct()
+        return Message.objects.filter(conversation__participants__user=self.request.user, conversation__id=self.kwargs['conv_id'], sender__user=self.request.user).distinct()
 
     def perform_create(self, serializer):
-        user = Profile.objects.get(user=self.request.user)
         conversation = get_object_or_404(Conversation, id=self.kwargs['conv_id'], participants__user=self.request.user)
-        serializer.save(conversation=conversation, sender=user)
+        serializer.save(conversation=conversation, sender=self.request.user.profile)
 
     def post(self, request, *args, **kwargs):
         return self.create(request, *args, **kwargs)
 
     def put(self, request, *args, **kwargs):
         conversation = get_object_or_404(Conversation, id=self.kwargs['conv_id'], participants__user=self.request.user)
-        user = Profile.objects.get(user=self.request.user)
         last_message_id = request.data.get('last_message_id')
 
         if not last_message_id:
@@ -104,7 +107,7 @@ class MessageApiView(generics.GenericAPIView, mixins.CreateModelMixin, mixins.De
                 id__lte=last_message.id
             )
         ).exclude(
-            sender=user
+            sender=request.user.profile
         )
 
         updated_count = messages.update(is_read=True)

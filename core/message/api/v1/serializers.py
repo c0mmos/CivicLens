@@ -8,12 +8,19 @@ class MessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Message
         fields = ["id", "sender", "content", "is_read", "created_date"]
+        read_only_fields = ["id", "sender", "is_read", "created_date"]
 
 class ConversationParticipantsSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Profile
         fields = ['id', 'first_name', 'last_name', 'avatar']
+
+    def to_representation(self, instance):
+        rep = super().to_representation(instance)
+        user = Profile.objects.get(id=rep['id'])
+        rep['avatar'] = self.context['request'].build_absolute_uri(user.avatar.url)
+        return rep
 
 class ConversationsSerializer(serializers.ModelSerializer):
     last_message = serializers.SerializerMethodField()
@@ -25,8 +32,8 @@ class ConversationsSerializer(serializers.ModelSerializer):
     def get_last_message(self, obj):
         message = obj.latest_messages[0] if obj.latest_messages else None
 
-        requested_user = self.context['request'].user
-        user = Profile.objects.get(user__id=requested_user.id)
+        requested_user = self.context['request'].user.profile
+
 
         if not message:
             return None
@@ -35,26 +42,20 @@ class ConversationsSerializer(serializers.ModelSerializer):
 
         return {
             "id": message.id,
-            "participants": ConversationParticipantsSerializer(obj.participants, many=True).data,
+            "participants": ConversationParticipantsSerializer(obj.participants, many=True, context={'request': self.context['request']}).data,
             "content": message.content,
             "sender": {'id': sender['id'], 'first_name': sender['first_name'], 'last_name': sender['last_name'], 'avatar': sender['avatar']},
             "created_date": message.created_date,
-            "is_mine": message.sender_id == user.id,
-            'is_read': message.is_read if message.sender.id == user.id else None
+            "is_mine": message.sender_id == requested_user.id,
+            'is_read': message.is_read if message.sender.id == requested_user.id else None
         }
 
 
 class ConversationsDetailSerializer(serializers.ModelSerializer):
-    messages = serializers.SerializerMethodField()
-
     class Meta:
         model = Conversation
-        fields = ['id', 'messages']
+        fields = ['id', 'participants']
 
-
-    def get_messages(self, obj):
-        messages = Message.objects.filter(conversation=obj).order_by('-created_date')
-        return MessageSerializer(messages, many=True).data
 
 class ConversationCreateSerializer(serializers.ModelSerializer):
     participants_id = serializers.PrimaryKeyRelatedField(queryset=Profile.objects.all(), source='participants')
