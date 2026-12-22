@@ -39,4 +39,4 @@ class PostSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         validated_data['author'] = self.context['request'].user.profile
-        return super().create(validated_data)
+        return super().create(validated_data)   

@@ -4,11 +4,12 @@ from blog.models import Post, Category
 from .serializer import PostSerializer, CategorySerializer
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
-from .pagintaion import CustomPagination
+from .pagination import CustomPagination
+from .permissions import IsOwnerOrReadOnly
 
 class PostApiModelViewSet(ModelViewSet):
     serializer_class = PostSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsAuthenticatedOrReadOnly, IsOwnerOrReadOnly]
     queryset = Post.objects.filter(status=True)
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['author', 'category', 'status']

@@ -46,10 +46,22 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.email
 
 class Profile(models.Model):
+
+    class Role(models.TextChoices):
+        CIVILIAN = "CIVILIAN", 'Civilian'
+        ELECTRONIC = "ELECTRONIC", 'Electronic'
+        CIVIL_ENGINEER = "CIVIL_ENGINEER", 'Civil Engineer'
+        ENVIRONMENT = "ENVIRONMENT", 'Environment'
+        TRAFFIC = "TRAFFIC", 'Traffic'
+        ADMIN = "ADMIN", 'admin'
+
+
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     first_name = models.CharField(max_length=255)
     last_name = models.CharField(max_length=255)
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.CIVILIAN)
     avatar = models.ImageField(default='default-avatar.jpeg')
+
     description = models.TextField()
 
     created_date = models.DateTimeField(auto_now_add=True)
@@ -57,8 +69,3 @@ class Profile(models.Model):
 
     def __str__(self):
         return f'{self.first_name} {self.last_name}'
-
-@receiver(post_save, sender=User)
-def save_profile(sender, instance, created, **kwargs):
-    if created:
-        Profile.objects.create(user=instance)

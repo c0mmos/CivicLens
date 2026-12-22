@@ -14,7 +14,7 @@ class ConversationParticipantsSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Profile
-        fields = ['id', 'first_name', 'last_name', 'avatar']
+        fields = ['id', 'first_name', 'last_name', 'role', 'avatar']
 
     def to_representation(self, instance):
         rep = super().to_representation(instance)

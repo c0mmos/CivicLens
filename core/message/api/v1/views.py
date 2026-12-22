@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 from rest_framework import status
 from .pagination import MessagePagination
+from .permissions import IsOwnerOrReadOnly
 
 class ConversationsListApiView(generics.ListAPIView):
     serializer_class = ConversationsSerializer
@@ -76,7 +77,7 @@ class ConversationsDetailApiView(generics.RetrieveAPIView):
 
 class MessageApiView(generics.ListAPIView, mixins.CreateModelMixin, mixins.DestroyModelMixin, mixins.UpdateModelMixin):
     serializer_class = MessageSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOwnerOrReadOnly]
     pagination_class = MessagePagination
 
     def get_queryset(self):
